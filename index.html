@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<title>CupScan | カップ形成スキャナー</title>
+
+<!-- iOSホーム画面対応 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CupScan">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="apple-touch-icon" sizes="152x152" href="icon-152.png">
+<link rel="apple-touch-icon" sizes="167x167" href="icon-167.png">
+<link rel="icon" href="icon-180.png">
+<meta name="theme-color" content="#12161C">
+<link rel="manifest" href="manifest.json">
+
+<style>
+  :root{
+    --bg: #12161C;
+    --bg-elevated: #171C24;
+    --card: #1B212B;
+    --card-border: #262E3A;
+    --ink: #E9EDF3;
+    --ink-dim: #8B96A5;
+    --ink-faint: #5B6472;
+    --gold: #E8A33D;
+    --gold-dim: #B98230;
+    --teal: #4FD1A5;
+    --red: #E5626A;
+    --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+  }
+  *{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{
+    margin:0; padding:0; background: var(--bg); color: var(--ink);
+    font-family: var(--sans);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  body{
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* ---------- ヘッダー ---------- */
+  header{
+    position: sticky; top:0; z-index: 20;
+    padding: 18px 18px 14px;
+    background: linear-gradient(180deg, rgba(18,22,28,0.97), rgba(18,22,28,0.88));
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--card-border);
+  }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand svg{ width:30px; height:30px; flex-shrink:0; }
+  .brand-text h1{
+    margin:0; font-size: 17px; letter-spacing: 0.02em; font-weight: 700;
+  }
+  .brand-text p{
+    margin:1px 0 0; font-size: 11.5px; color: var(--ink-dim); font-family: var(--mono);
+  }
+  .header-actions{ display:flex; gap:8px; margin-top:14px; }
+
+  button{ font-family: var(--sans); cursor:pointer; }
+  .btn{
+    border:none; border-radius: 12px; padding: 12px 16px;
+    font-size: 14.5px; font-weight: 600; letter-spacing:0.01em;
+    display:flex; align-items:center; justify-content:center; gap:7px;
+    transition: transform .12s ease, opacity .12s ease;
+  }
+  .btn:active{ transform: scale(0.97); }
+  .btn-primary{ background: linear-gradient(135deg, var(--gold), var(--gold-dim)); color:#1A1305; flex:1; }
+  .btn-primary[disabled]{ opacity:.55; pointer-events:none; }
+  .btn-ghost{ background: var(--card); color: var(--ink); border:1px solid var(--card-border); }
+
+  .scan-progress{
+    margin-top: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-dim);
+    display:none;
+  }
+  .scan-progress.active{ display:block; }
+  .bar{ height:4px; background: var(--card-border); border-radius:4px; overflow:hidden; margin-top:6px; }
+  .bar-fill{ height:100%; width:0%; background: linear-gradient(90deg, var(--gold-dim), var(--gold)); transition: width .25s ease; }
+
+  /* ---------- 設定パネル ---------- */
+  .settings{
+    margin: 14px 18px 0; padding: 14px 16px; background: var(--card);
+    border:1px solid var(--card-border); border-radius: 14px;
+    display:none;
+  }
+  .settings.open{ display:block; }
+  .settings-row{ display:flex; align-items:center; justify-content:space-between; padding: 9px 0; }
+  .settings-row + .settings-row{ border-top: 1px solid var(--card-border); }
+  .settings-row label{ font-size: 13.5px; color: var(--ink); }
+  .settings-row .hint{ font-size: 11px; color: var(--ink-faint); display:block; margin-top:2px; }
+  input[type=range]{ width: 120px; accent-color: var(--gold); }
+  input[type=number]{
+    width: 60px; background: var(--bg-elevated); border:1px solid var(--card-border);
+    color: var(--ink); border-radius: 8px; padding: 6px 8px; font-family: var(--mono); font-size: 13px;
+  }
+  textarea{
+    width:100%; min-height: 70px; background: var(--bg-elevated); border:1px solid var(--card-border);
+    color: var(--ink); border-radius:10px; padding:10px; font-family: var(--mono); font-size:12.5px;
+    margin-top:8px; resize: vertical;
+  }
+  .settings-note{ font-size: 11.5px; color: var(--ink-faint); line-height:1.6; margin-top:10px; }
+
+  /* ---------- 統計サマリー ---------- */
+  .summary{
+    display:flex; gap:8px; padding: 14px 18px 0; overflow-x:auto;
+  }
+  .stat{
+    flex: 1 0 auto; min-width: 84px; background: var(--card); border:1px solid var(--card-border);
+    border-radius: 12px; padding: 10px 12px;
+  }
+  .stat .n{ font-family: var(--mono); font-size: 19px; font-weight:700; }
+  .stat .l{ font-size: 10.5px; color: var(--ink-dim); margin-top:2px; }
+
+  /* ---------- 結果リスト ---------- */
+  main{ padding: 14px 18px 40px; }
+  .empty{
+    text-align:center; padding: 60px 20px; color: var(--ink-faint);
+  }
+  .empty svg{ width:52px; height:52px; opacity:.5; margin-bottom:14px; }
+  .empty p{ font-size: 13.5px; line-height:1.7; margin:0; }
+
+  .card{
+    background: var(--card); border:1px solid var(--card-border); border-radius: 16px;
+    padding: 14px; margin-bottom: 10px;
+  }
+  .card-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+  .card-id{ display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .card-code{ font-family: var(--mono); font-size: 12px; color: var(--ink-dim); }
+  .card-name{ font-size: 15.5px; font-weight: 700; }
+  .card-price{ text-align:right; }
+  .card-price .p{ font-family: var(--mono); font-size: 15px; font-weight:700; }
+  .card-price .chg{ font-family: var(--mono); font-size: 11.5px; margin-top:2px; }
+  .chg.up{ color: var(--teal); } .chg.down{ color: var(--red); }
+
+  .score-badge{
+    display:inline-flex; align-items:center; gap:5px; padding: 3px 9px; border-radius: 20px;
+    font-family: var(--mono); font-size: 12px; font-weight:700; margin-top:6px;
+  }
+  .score-s{ background: rgba(79,209,165,.15); color: var(--teal); }
+  .score-a{ background: rgba(232,163,61,.15); color: var(--gold); }
+  .score-b{ background: rgba(139,150,165,.15); color: var(--ink-dim); }
+
+  .chart-wrap{ margin-top: 12px; border-radius:10px; overflow:hidden; background: var(--bg-elevated); }
+  .chart-wrap svg{ display:block; width:100%; height:auto; }
+
+  .metrics{
+    display:flex; gap:10px; margin-top:10px; flex-wrap:wrap;
+  }
+  .metric{ font-size:11px; color: var(--ink-dim); font-family: var(--mono); }
+  .metric b{ color: var(--ink); font-weight:700; }
+
+  .card-link{
+    display:block; text-align:center; margin-top:12px; padding:9px; border-radius:10px;
+    background: var(--bg-elevated); color: var(--ink-dim); font-size:12px; text-decoration:none;
+    border: 1px solid var(--card-border);
+  }
+  .card-link:active{ opacity:.7; }
+
+  .skip-note{
+    text-align:center; font-size: 11.5px; color: var(--ink-faint); padding: 10px 0; font-family: var(--mono);
+  }
+
+  footer{
+    text-align:center; padding: 10px 20px 26px; font-size: 10.5px; color: var(--ink-faint); line-height:1.7;
+  }
+
+  ::-webkit-scrollbar{ display:none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 32 32" fill="none">
+      <path d="M6 12 C6 12 6 22 16 22 C24 22 24 15 24 15" stroke="#E8A33D" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M24 15 C24 15 27 15.5 27 18 C27 20 24.5 20.3 24.5 20.3" stroke="#4FD1A5" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="24.5" cy="20.3" r="2" fill="#4FD1A5"/>
+    </svg>
+    <div class="brand-text">
+      <h1>CupScan</h1>
+      <p id="statusLine">株探 新高値ランキング → カップウィズハンドル自動判定</p>
+    </div>
+  </div>
+
+  <div class="header-actions">
+    <button class="btn btn-primary" id="scanBtn">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 4v16m8-8H4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      スキャン開始
+    </button>
+    <button class="btn btn-ghost" id="settingsBtn">設定</button>
+  </div>
+
+  <div class="scan-progress" id="scanProgress">
+    <span id="progressText">-</span>
+    <div class="bar"><div class="bar-fill" id="progressBar"></div></div>
+  </div>
+
+  <div class="settings" id="settingsPanel">
+    <div class="settings-row">
+      <label>ランキング取得ページ数<span class="hint">1ページ≈40〜50銘柄。多いほど候補が増えるが遅くなる</span></label>
+      <input type="number" id="numPages" min="1" max="6" value="2">
+    </div>
+    <div class="settings-row">
+      <label>表示する最低スコア<span class="hint">形成度合いの足切りライン(0〜100)</span></label>
+      <input type="range" id="minScore" min="0" max="90" value="45">
+    </div>
+    <div class="settings-row">
+      <label>ルックバック期間<span class="hint">カップ判定に使う日足の日数</span></label>
+      <input type="number" id="lookback" min="60" max="260" value="140">
+    </div>
+    <div style="margin-top:6px;">
+      <label style="font-size:13.5px;">手動で銘柄コードを追加(任意)</label>
+      <textarea id="manualCodes" placeholder="例: 5016,5803,285A&#10;カンマ・改行・スペース区切りで複数入力可"></textarea>
+    </div>
+    <div class="settings-note">
+      株探のページ構造変更やアクセス制限で自動取得が失敗した場合は、上の欄に証券コードを直接貼り付けてスキャンできます。データは株探(候補抽出)とStooq(過去株価)から取得し、判定はこの端末上のアルゴリズムで行う簡易スコアです。投資助言ではありません。
+    </div>
+  </div>
+</header>
+
+<div class="summary" id="summary" style="display:none;">
+  <div class="stat"><div class="n" id="statScanned">0</div><div class="l">スキャン銘柄</div></div>
+  <div class="stat"><div class="n" id="statHit">0</div><div class="l">候補ヒット</div></div>
+  <div class="stat"><div class="n" id="statSkip">0</div><div class="l">データ取得失敗</div></div>
+  <div class="stat"><div class="n" id="statTime">-</div><div class="l">最終スキャン</div></div>
+</div>
+
+<main id="results">
+  <div class="empty" id="emptyState">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M4 6 C4 6 4 17 12 17 C18 17 18 11 18 11 M18 11 C18 11 21 11.4 21 13.6 C21 15.6 19 16 19 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <p>「スキャン開始」を押すと、株探の新高値ランキングから<br>カップウィズハンドル形成中の銘柄を自動で探します。</p>
+  </div>
+</main>
+
+<footer>
+  データ提供: kabutan.jp(候補抽出) / stooq.com(株価データ) — CORSプロキシ経由で取得しており、サイト側の仕様変更で動作しなくなる場合があります。<br>
+  本アプリのスコアは値動きパターンの機械的な近似判定であり、投資判断は自己責任でお願いします。
+</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------------- 基本設定 ----------------
+  const PROXIES = [
+    u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+    u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+    u => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`
+  ];
+
+  async function fetchViaProxy(url, timeoutMs){
+    let lastErr = null;
+    for(const build of PROXIES){
+      try{
+        const ctrl = new AbortController();
+        const t = setTimeout(()=>ctrl.abort(), timeoutMs || 12000);
+        const res = await fetch(build(url), { signal: ctrl.signal });
+        clearTimeout(t);
+        if(!res.ok) throw new Error("HTTP " + res.status);
+        const text = await res.text();
+        if(!text || text.length < 20) throw new Error("empty body");
+        return text;
+      }catch(e){
+        lastErr = e;
+        continue;
+      }
+    }
+    throw lastErr || new Error("all proxies failed");
+  }
+
+  // ---------------- 候補銘柄リスト取得(株探 新高値ランキング) ----------------
+  async function fetchKabutanCandidates(numPages){
+    const found = new Map(); // code -> name
+    for(let p=1; p<=numPages; p++){
+      const url = `https://kabutan.jp/warning/?mode=2_1&page=${p}`;
+      try{
+        const html = await fetchViaProxy(url, 14000);
+        // 銘柄コードと名称のペアを抽出: /stock/?code=XXXX 形式のリンクの近辺テキストを拾う
+        const re = /\/stock\/\?code=([0-9A-Za-z]{4})"[^>]*>([^<]{1,20})</g;
+        let m;
+        while((m = re.exec(html)) !== null){
+          const code = m[1];
+          const name = m[2].trim();
+          if(code && name && !found.has(code)){
+            found.set(code, name);
+          }
+        }
+      }catch(e){
+        console.warn("kabutan page fetch failed", p, e);
+      }
+    }
+    return found;
+  }
+
+  // ---------------- 過去株価取得(Stooq CSV) ----------------
+  async function fetchHistory(code){
+    const sym = `${code.toLowerCase()}.jp`;
+    const url = `https://stooq.com/q/d/l/?s=${sym}&i=d`;
+    const csv = await fetchViaProxy(url, 12000);
+    if(!csv || csv.indexOf("Date,Open") === -1) throw new Error("no csv data");
+    const lines = csv.trim().split("\n");
+    const rows = [];
+    for(let i=1; i<lines.length; i++){
+      const parts = lines[i].split(",");
+      if(parts.length < 6) continue;
+      const [date, open, high, low, close, volume] = parts;
+      const c = parseFloat(close);
+      if(isNaN(c)) continue;
+      rows.push({
+        date, open: parseFloat(open), high: parseFloat(high),
+        low: parseFloat(low), close: c, volume: parseFloat(volume) || 0
+      });
+    }
+    return rows;
+  }
+
+  // ---------------- カップウィズハンドル判定アルゴリズム ----------------
+  function analyzeCupHandle(bars, lookback){
+    if(!bars || bars.length < 40) return null;
+    const data = bars.slice(-lookback);
+    const n = data.length;
+    if(n < 40) return null;
+
+    const closes = data.map(d => d.close);
+
+    // 左ピーク: 直近を除いた前半〜中盤の最高値(ハンドル形成の余地を残すため末尾15日は除外)
+    const rightMargin = Math.max(10, Math.floor(n * 0.08));
+    const searchEnd = n - rightMargin;
+    if(searchEnd < 25) return null;
+
+    let leftPeakIdx = 0, leftPeakVal = -Infinity;
+    for(let i=0; i<Math.floor(searchEnd*0.7); i++){
+      if(closes[i] > leftPeakVal){ leftPeakVal = closes[i]; leftPeakIdx = i; }
+    }
+
+    // カップ底: 左ピーク以降〜末尾余白の間の最安値
+    let cupBottomIdx = leftPeakIdx, cupBottomVal = leftPeakVal;
+    for(let i=leftPeakIdx+1; i<searchEnd; i++){
+      if(closes[i] < cupBottomVal){ cupBottomVal = closes[i]; cupBottomIdx = i; }
+    }
+    if(cupBottomIdx <= leftPeakIdx + 8) return null; // カップが浅すぎる/短すぎる
+
+    // 右ピーク: カップ底以降〜末尾余白の間の最高値(カップからの回復)
+    let rightPeakIdx = cupBottomIdx, rightPeakVal = cupBottomVal;
+    for(let i=cupBottomIdx+1; i<n - Math.max(4, Math.floor(rightMargin*0.4)); i++){
+      if(closes[i] > rightPeakVal){ rightPeakVal = closes[i]; rightPeakIdx = i; }
+    }
+    if(rightPeakIdx <= cupBottomIdx + 4) return null; // 回復期間が短すぎる
+
+    // ハンドル: 右ピーク以降〜末尾の最安値
+    let handleLowIdx = rightPeakIdx, handleLowVal = rightPeakVal;
+    for(let i=rightPeakIdx+1; i<n; i++){
+      if(closes[i] < handleLowVal){ handleLowVal = closes[i]; handleLowIdx = i; }
+    }
+
+    const lastClose = closes[n-1];
+    const cupDepthPct = (leftPeakVal - cupBottomVal) / leftPeakVal * 100;
+    const recoveryPct = rightPeakVal / leftPeakVal * 100; // 100に近いほど旧高値を回復
+    const handleDepthPct = rightPeakIdx < n-1 ? (rightPeakVal - handleLowVal) / rightPeakVal * 100 : 0;
+    const cupDurationDays = cupBottomIdx - leftPeakIdx;
+    const handleDurationDays = n - 1 - rightPeakIdx;
+    const distFromRightPeakPct = (rightPeakVal - lastClose) / rightPeakVal * 100;
+
+    // --- スコアリング(0-100) ---
+    let score = 0;
+
+    // カップの深さ: 12〜35%が理想、50%まで許容
+    if(cupDepthPct >= 12 && cupDepthPct <= 35) score += 26;
+    else if(cupDepthPct > 35 && cupDepthPct <= 50) score += 16;
+    else if(cupDepthPct > 5 && cupDepthPct < 12) score += 10;
+    else score += 0;
+
+    // カップの期間: 短すぎる(V字)ものを減点、7日〜末尾余白まで
+    if(cupDurationDays >= 20) score += 16;
+    else if(cupDurationDays >= 12) score += 9;
+    else score += 3;
+
+    // 右側の回復度: 旧高値の90%以上に回復しているか
+    if(recoveryPct >= 95) score += 22;
+    else if(recoveryPct >= 88) score += 15;
+    else if(recoveryPct >= 80) score += 7;
+    else score += 0;
+
+    // ハンドルの浅さ: カップより明らかに浅い調整が理想(5〜15%)
+    if(handleDepthPct > 0 && handleDepthPct <= 15 && handleDepthPct < cupDepthPct * 0.6){
+      score += 20;
+    } else if(handleDepthPct > 0 && handleDepthPct <= 20){
+      score += 10;
+    } else if(handleDepthPct === 0){
+      score += 4; // まだハンドルが浅すぎ/形成初期
+    }
+
+    // 現在値がブレイクポイント(右ピーク)にどれだけ近いか
+    if(distFromRightPeakPct >= -2 && distFromRightPeakPct <= 6) score += 16;
+    else if(distFromRightPeakPct > 6 && distFromRightPeakPct <= 14) score += 8;
+    else score += 0;
+
+    // 出来高: ハンドル期間の平均出来高がカップ期間より減少していれば加点
+    const cupVols = data.slice(leftPeakIdx, cupBottomIdx+1).map(d=>d.volume).filter(v=>v>0);
+    const handleVols = data.slice(rightPeakIdx, n).map(d=>d.volume).filter(v=>v>0);
+    let volScore = 0;
+    if(cupVols.length && handleVols.length){
+      const avgCupVol = cupVols.reduce((a,b)=>a+b,0)/cupVols.length;
+      const avgHandleVol = handleVols.reduce((a,b)=>a+b,0)/handleVols.length;
+      if(avgHandleVol < avgCupVol * 0.85) volScore = 100;
+      else if(avgHandleVol < avgCupVol) volScore = 60;
+    }
+
+    score = Math.round(Math.min(100, score));
+
+    return {
+      score, cupDepthPct, recoveryPct, handleDepthPct, cupDurationDays,
+      handleDurationDays, distFromRightPeakPct, volScore,
+      leftPeakIdx, cupBottomIdx, rightPeakIdx, handleLowIdx,
+      series: data, lastClose,
+      prevClose: n>1 ? closes[n-2] : lastClose
+    };
+  }
+
+  // ---------------- ミニチャートSVG ----------------
+  function buildChartSVG(analysis){
+    const w = 640, h = 200, pad = 10;
+    const series = analysis.series;
+    const closes = series.map(d=>d.close);
+    const min = Math.min(...closes), max = Math.max(...closes);
+    const range = (max - min) || 1;
+    const n = closes.length;
+    const x = i => pad + (i/(n-1)) * (w - pad*2);
+    const y = v => pad + (1 - (v-min)/range) * (h - pad*2);
+
+    let path = "";
+    closes.forEach((c,i) => { path += (i===0?"M":"L") + x(i).toFixed(1) + "," + y(c).toFixed(1) + " "; });
+
+    const areaPath = path + `L${x(n-1).toFixed(1)},${(h-pad).toFixed(1)} L${x(0).toFixed(1)},${(h-pad).toFixed(1)} Z`;
+
+    function marker(idx, color, label){
+      const cx = x(idx), cy = y(closes[idx]);
+      return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4" fill="${color}" stroke="#12161C" stroke-width="1.5"/>`;
+    }
+
+    const cupRegion = `<rect x="${x(analysis.leftPeakIdx).toFixed(1)}" y="${pad}" width="${(x(analysis.rightPeakIdx)-x(analysis.leftPeakIdx)).toFixed(1)}" height="${h-pad*2}" fill="#E8A33D" opacity="0.06"/>`;
+    const handleRegion = `<rect x="${x(analysis.rightPeakIdx).toFixed(1)}" y="${pad}" width="${(x(n-1)-x(analysis.rightPeakIdx)).toFixed(1)}" height="${h-pad*2}" fill="#4FD1A5" opacity="0.08"/>`;
+
+    return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      ${cupRegion}${handleRegion}
+      <path d="${areaPath}" fill="url(#g1)" opacity="0.5"/>
+      <defs>
+        <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#E8A33D" stop-opacity="0.35"/>
+          <stop offset="100%" stop-color="#E8A33D" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <path d="${path}" fill="none" stroke="#E9EDF3" stroke-width="2"/>
+      ${marker(analysis.leftPeakIdx, "#E8A33D")}
+      ${marker(analysis.cupBottomIdx, "#8B96A5")}
+      ${marker(analysis.rightPeakIdx, "#E8A33D")}
+      ${marker(n-1, "#4FD1A5")}
+    </svg>`;
+  }
+
+  // ---------------- スコア帯 ----------------
+  function scoreBadgeClass(score){
+    if(score >= 70) return "score-s";
+    if(score >= 50) return "score-a";
+    return "score-b";
+  }
+  function scoreLabel(score){
+    if(score >= 70) return "S 形成良好";
+    if(score >= 50) return "A 形成中";
+    return "B 兆候あり";
+  }
+
+  // ---------------- カードHTML生成 ----------------
+  function buildCard(code, name, analysis){
+    const chg = analysis.lastClose - analysis.prevClose;
+    const chgPct = analysis.prevClose ? (chg/analysis.prevClose*100) : 0;
+    const chgClass = chg >= 0 ? "up" : "down";
+    const chgSign = chg >= 0 ? "+" : "";
+
+    return `
+    <div class="card">
+      <div class="card-top">
+        <div>
+          <div class="card-id">
+            <span class="card-name">${name}</span>
+            <span class="card-code">${code}</span>
+          </div>
+          <span class="score-badge ${scoreBadgeClass(analysis.score)}">${scoreLabel(analysis.score)} ・ ${analysis.score}</span>
+        </div>
+        <div class="card-price">
+          <div class="p">¥${analysis.lastClose.toLocaleString()}</div>
+          <div class="chg ${chgClass}">${chgSign}${chg.toFixed(1)} (${chgSign}${chgPct.toFixed(2)}%)</div>
+        </div>
+      </div>
+      <div class="chart-wrap">${buildChartSVG(analysis)}</div>
+      <div class="metrics">
+        <span class="metric">カップ深さ <b>${analysis.cupDepthPct.toFixed(1)}%</b></span>
+        <span class="metric">旧高値回復 <b>${analysis.recoveryPct.toFixed(1)}%</b></span>
+        <span class="metric">ハンドル深さ <b>${analysis.handleDepthPct.toFixed(1)}%</b></span>
+        <span class="metric">ブレイクまで <b>${analysis.distFromRightPeakPct.toFixed(1)}%</b></span>
+        <span class="metric">出来高減少 <b>${analysis.volScore >= 60 ? "○" : "-"}</b></span>
+      </div>
+      <a class="card-link" href="https://kabutan.jp/stock/chart?code=${code}" target="_blank" rel="noopener">株探でチャートを見る →</a>
+    </div>`;
+  }
+
+  // ---------------- メインスキャン処理 ----------------
+  const scanBtn = document.getElementById("scanBtn");
+  const settingsBtn = document.getElementById("settingsBtn");
+  const settingsPanel = document.getElementById("settingsPanel");
+  const results = document.getElementById("results");
+  const emptyState = document.getElementById("emptyState");
+  const summary = document.getElementById("summary");
+  const scanProgress = document.getElementById("scanProgress");
+  const progressText = document.getElementById("progressText");
+  const progressBar = document.getElementById("progressBar");
+  const statusLine = document.getElementById("statusLine");
+
+  settingsBtn.addEventListener("click", () => settingsPanel.classList.toggle("open"));
+
+  function parseManualCodes(text){
+    if(!text) return [];
+    return text.split(/[\s,、\n]+/).map(s=>s.trim()).filter(s=>/^[0-9A-Za-z]{4}$/.test(s));
+  }
+
+  async function runScan(){
+    scanBtn.disabled = true;
+    scanProgress.classList.add("active");
+    results.querySelectorAll(".card, .skip-note").forEach(el => el.remove());
+    emptyState.style.display = "none";
+    summary.style.display = "flex";
+
+    const numPages = parseInt(document.getElementById("numPages").value) || 2;
+    const minScore = parseInt(document.getElementById("minScore").value) || 45;
+    const lookback = parseInt(document.getElementById("lookback").value) || 140;
+    const manual = parseManualCodes(document.getElementById("manualCodes").value);
+
+    progressText.textContent = "株探から候補銘柄を取得中...";
+    progressBar.style.width = "5%";
+
+    let candidates = new Map();
+    try{
+      candidates = await fetchKabutanCandidates(numPages);
+    }catch(e){
+      console.warn("kabutan fetch failed entirely", e);
+    }
+
+    manual.forEach(code => { if(!candidates.has(code)) candidates.set(code, code); });
+
+    if(candidates.size === 0){
+      progressText.textContent = "候補取得に失敗しました。設定から手動でコードを追加してください。";
+      progressBar.style.width = "0%";
+      scanBtn.disabled = false;
+      statusLine.textContent = "自動取得に失敗しました";
+      renderEmptyIfNeeded();
+      return;
+    }
+
+    statusLine.textContent = `候補 ${candidates.size} 銘柄を取得。過去データを分析中...`;
+
+    const codes = Array.from(candidates.keys());
+    let scanned = 0, hit = 0, skip = 0;
+    const hits = [];
+
+    for(let i=0; i<codes.length; i++){
+      const code = codes[i];
+      const name = candidates.get(code);
+      progressText.textContent = `分析中 ${i+1}/${codes.length} (${code} ${name})`;
+      progressBar.style.width = (5 + (i/codes.length)*90).toFixed(0) + "%";
+
+      try{
+        const bars = await fetchHistory(code);
+        const analysis = analyzeCupHandle(bars, lookback);
+        scanned++;
+        if(analysis && analysis.score >= minScore){
+          hit++;
+          hits.push({ code, name, analysis });
+        }
+      }catch(e){
+        skip++;
+        console.warn("skip", code, e.message);
+      }
+
+      // レート制限に配慮して短い間隔をあける
+      await new Promise(r => setTimeout(r, 120));
+    }
+
+    hits.sort((a,b) => b.analysis.score - a.analysis.score);
+
+    document.getElementById("statScanned").textContent = scanned;
+    document.getElementById("statHit").textContent = hit;
+    document.getElementById("statSkip").textContent = skip;
+    document.getElementById("statTime").textContent = new Date().toLocaleTimeString("ja-JP", {hour:"2-digit", minute:"2-digit"});
+
+    if(hits.length === 0){
+      results.insertAdjacentHTML("beforeend", `<div class="skip-note">条件に合う銘柄は見つかりませんでした。最低スコアを下げるか、対象銘柄を増やして再度お試しください。</div>`);
+    }else{
+      const html = hits.map(h => buildCard(h.code, h.name, h.analysis)).join("");
+      results.insertAdjacentHTML("beforeend", html);
+    }
+
+    localStorage.setItem("cupscan_last", JSON.stringify({ time: Date.now(), hits: hits.map(h=>({code:h.code,name:h.name,score:h.analysis.score})) }));
+
+    progressText.textContent = `完了: ${scanned}銘柄分析 / ${hit}件ヒット / ${skip}件データ取得失敗`;
+    progressBar.style.width = "100%";
+    statusLine.textContent = "株探 新高値ランキング → カップウィズハンドル自動判定";
+    scanBtn.disabled = false;
+  }
+
+  function renderEmptyIfNeeded(){
+    if(!results.querySelector(".card")){
+      emptyState.style.display = "block";
+    }
+  }
+
+  scanBtn.addEventListener("click", runScan);
+})();
+</script>
+</body>
+</html>
